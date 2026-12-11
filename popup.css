@@ -17,7 +17,29 @@ body {
 }
 
 header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 12px;
+}
+
+.logo {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+}
+
+.brand {
+  flex: 1;
+  min-width: 0;
+}
+
+header #pick {
+  width: auto;
+  flex-shrink: 0;
+  padding: 8px 10px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 h1 {
@@ -283,88 +305,7 @@ button.with-icon {
   gap: 6px;
 }
 
-.templates {
-  margin: 0 0 12px;
-  border: 1px solid #e1e7ef;
-  border-radius: 8px;
-  background: #fff;
-}
-
-.templates summary {
-  cursor: pointer;
-  padding: 8px 10px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #243b53;
-}
-
-.tpl-body {
-  padding: 0 10px 10px;
-}
-
-.tpl-select {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  color: #52606d;
-  margin-bottom: 6px;
-}
-
-.tpl-select select {
-  flex: 1;
-  padding: 4px 6px;
-  border: 1px solid #cbd2d9;
-  border-radius: 6px;
-  font-size: 12px;
-  background: #fff;
-}
-
-#tplText {
-  width: 100%;
-  min-height: 110px;
-  resize: vertical;
-  border: 1px solid #cbd2d9;
-  border-radius: 6px;
-  padding: 8px;
-  font-family: "Cascadia Code", "Consolas", monospace;
-  font-size: 10.5px;
-  line-height: 1.5;
-  color: #243b53;
-}
-
-.tpl-actions {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
-  margin: 6px 0;
-}
-
-.tpl-actions .save {
-  background: #0b5cff;
-  border-color: #0b5cff;
-  color: #fff;
-  font-weight: 600;
-}
-
-.tpl-actions .save:hover {
-  background: #0849cc;
-}
-
-.tpl-help {
-  font-size: 10.5px;
-  line-height: 1.6;
-  color: #52606d;
-}
-
-.tpl-help code {
-  font-family: "Cascadia Code", "Consolas", monospace;
-  background: #eef2f7;
-  border-radius: 3px;
-  padding: 0 3px;
-}
-
-.tpl-used {
+.prompt-tech {
   font-weight: 500;
   text-transform: none;
   letter-spacing: 0;
@@ -374,5 +315,13 @@ button.with-icon {
 #v-html,
 #v-cssRules,
 #v-js {
+  min-height: 90px;
+}
+
+#v-ids {
+  min-height: 48px;
+}
+
+#v-dataEndpoints {
   min-height: 90px;
 }

@@ -419,7 +419,7 @@
     } catch (e) {
       /* ignorar */
     }
-    return { ...front, ...back, handlers };
+    return { ...front, ...back, handlers, netLog: netLog.slice() };
   }
 
   // ---------- Captura de endpoints de API ----------
@@ -446,7 +446,18 @@
     }
   }
 
+  // Registro de todas las peticiones fetch/XHR desde que se inyectó el script
+  // (método, URL y estado). Lo usa content.js para "Endpoints de datos".
+  const netLog = [];
+  const MAX_LOG = 150;
+
+  function logRequest(entry) {
+    netLog.push(entry);
+    if (netLog.length > MAX_LOG) netLog.shift();
+  }
+
   function record(entry) {
+    logRequest(entry);
     if (Date.now() > recordUntil) return null;
     captured.push(entry);
     scheduleFlush();
@@ -454,6 +465,7 @@
   }
 
   function scheduleFlush() {
+    if (!captured.length) return;
     clearTimeout(flushTimer);
     const wait = Math.max(300, recordUntil - Date.now() + 500);
     flushTimer = setTimeout(flush, wait);
@@ -469,7 +481,7 @@
     window.fetch = function (input, init) {
       const method = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
       const url = absUrl(input && input.url ? input.url : input);
-      const entry = record({ type: "fetch", method, url, status: null });
+      const entry = record({ type: "fetch", method, url, status: null }) || netLog[netLog.length - 1];
       const p = origFetch.apply(this, arguments);
       if (entry) {
         p.then(
@@ -498,7 +510,8 @@
     XHR.send = function () {
       const info = this.__zpathify;
       if (info) {
-        const entry = record({ type: "xhr", method: info.method, url: info.url, status: null });
+        const entry =
+          record({ type: "xhr", method: info.method, url: info.url, status: null }) || netLog[netLog.length - 1];
         if (entry) {
           this.addEventListener("loadend", () => {
             entry.status = this.status || "error";

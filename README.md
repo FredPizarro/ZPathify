@@ -25,11 +25,13 @@ Modifica el elemento <small> de http://localhost:4432/ventas/historial, identifi
 - **Selector visual de elementos:** resalta el elemento bajo el cursor y lo captura con un clic. `Esc` cancela.
 - **Copia automática del prompt:** al seleccionar el elemento, el prompt ya está en el portapapeles.
 - **Prompt configurable:** elige qué incluir: etiqueta, Full Path (CSS), XPath absoluto o relativo, ID, clases, atributos, texto, HTML externo, URL, título y endpoints.
-- **Plantillas por framework:** define un prompt propio para React, Angular, Vue, Svelte u otros, con variables como `{css}`, `{xpath}`, `{text}` o `{component}`. Se aplica según el framework detectado en la página.
 - **Detección de tecnologías:** muestra con su logo el framework de la página (React, Next.js, Vue, Nuxt, Angular, Svelte, Astro…), las librerías (Tailwind, jQuery, Bootstrap…) y el componente que renderiza el elemento.
 - **Lenguaje del backend (estimado):** infiere PHP, Python, Ruby, Java, C#, Node.js y otros a partir de cabeceras, cookies, campos de formulario y meta `generator`.
 - **Endpoints de API:** tras seleccionar el elemento, haz clic en él (en los 30 s siguientes) y ZPathify registra las llamadas `fetch`/XHR que dispara, con método, URL y código de respuesta.
 - **Código del elemento:** HTML (`outerHTML`), las reglas CSS que le aplican (incluidas `:hover`, `@media`, `@layer`) y sus manejadores de eventos JS (atributos `on*`, React, Vue, jQuery y Angular en modo desarrollo).
+- **Hojas de estilo y scripts:** el CSS incluye un comentario con todas las hojas de la página, marcando las de CDN o externas; el JS lista los scripts locales y de CDN.
+- **IDs:** id del elemento, de sus ancestros y de sus descendientes.
+- **Endpoints de datos:** lista las llamadas `GET`/`POST` que hizo la página y vuelve a pedir las `GET` para marcar cuál devuelve el texto que muestra el elemento.
 - **Datos individuales:** cada dato se puede copiar por separado con su botón; al pasar el mouse se indica qué dato es.
 
 ## Instalación (modo desarrollador)
@@ -54,7 +56,9 @@ Tras modificar el código, pulsa ↻ en la tarjeta de la extensión y recarga la
 
 - No envía datos a servidores externos ni incluye analítica o telemetría.
 - Lo capturado se guarda solo en `chrome.storage.local` de tu navegador.
-- La única petición de red propia es un `HEAD` a la raíz del **mismo sitio** que estás inspeccionando, para leer las cabeceras `Server` y `X-Powered-By`.
+- Peticiones de red propias, siempre hacia el sitio que estás inspeccionando o las APIs que ese sitio ya usa:
+  - un `HEAD` a la raíz del sitio, para leer las cabeceras `Server` y `X-Powered-By`;
+  - hasta 15 `GET` a endpoints que la página ya llamó, para buscar en la respuesta el texto del elemento. Las respuestas no se guardan.
 - De los endpoints solo se guardan método, URL y código de estado; nunca cuerpos ni cabeceras de las peticiones.
 - La extensión solo actúa en la pestaña activa y cuando tú pulsas **Seleccionar elemento** (permiso `activeTab`).
 

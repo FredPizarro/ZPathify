@@ -1,66 +1,24 @@
 let current = {};
 const { techLabel, techLines, endpointLines } = ZPathifyPrompt;
 
-let templates = {};
-
 function buildPrompt() {
-  updateTemplateBadge();
-  return ZPathifyPrompt.build(current, readOptions(), templates);
+  updatePromptTech();
+  return ZPathifyPrompt.build(current, readOptions());
 }
 
-const TEMPLATE_NAMES = {
-  React: "React",
-  Angular: "Angular",
-  Vue: "Vue",
-  Svelte: "Svelte",
-  default: "por defecto",
-};
-
-// Indica junto a "Prompt generado" qué plantilla se está usando.
-function updateTemplateBadge() {
-  const el = document.getElementById("tplUsed");
-  const tpl = current && current.tag ? ZPathifyPrompt.pickTemplate(current, templates) : null;
-  el.textContent = tpl ? `· plantilla ${TEMPLATE_NAMES[tpl.key]}` : "";
+// Junto a "Prompt generado": framework detectado o, si no hay, el lenguaje del backend.
+function updatePromptTech() {
+  const el = document.getElementById("promptTech");
+  const tech = current && current.tech;
+  let label = "";
+  if (tech) {
+    const fw = (tech.frameworks || []).map(techLabel);
+    const back = (tech.backend || []).map((b) => b.label);
+    if (fw.length) label = fw.join(" · ");
+    else if (back.length) label = back.join(" · ");
+  }
+  el.textContent = label ? `(${label})` : "";
 }
-
-function refreshPrompt() {
-  document.getElementById("prompt").value = buildPrompt();
-}
-
-const tplKey = document.getElementById("tplKey");
-const tplText = document.getElementById("tplText");
-
-function showTemplate() {
-  const key = tplKey.value;
-  tplText.value = templates[key] || "";
-  tplText.placeholder = `Vacía: se usa el prompt estándar.\n\nEjemplo:\n${ZPathifyPrompt.TEMPLATE_EXAMPLES[key]}`;
-}
-
-function saveTemplates(msg) {
-  chrome.storage.local.set({ zpathifyTemplates: templates });
-  refreshPrompt();
-  flash(msg);
-}
-
-tplKey.addEventListener("change", showTemplate);
-
-document.getElementById("tplExample").addEventListener("click", () => {
-  tplText.value = ZPathifyPrompt.TEMPLATE_EXAMPLES[tplKey.value];
-  tplText.focus();
-});
-
-document.getElementById("tplClear").addEventListener("click", () => {
-  tplText.value = "";
-  delete templates[tplKey.value];
-  saveTemplates(`Plantilla ${TEMPLATE_NAMES[tplKey.value]} vaciada`);
-});
-
-document.getElementById("tplSave").addEventListener("click", () => {
-  const text = tplText.value.trim();
-  if (text) templates[tplKey.value] = text;
-  else delete templates[tplKey.value];
-  saveTemplates(`Plantilla ${TEMPLATE_NAMES[tplKey.value]} guardada`);
-});
 
 
 // Logos disponibles en icons/ (nombres exactos de archivo).
@@ -129,9 +87,11 @@ function render(data) {
 
   // Bloques de código: solo se muestran si tienen contenido.
   const blocks = {
+    ids: current.idsText,
     html: current.html,
     cssRules: current.cssRules,
     js: current.jsText,
+    dataEndpoints: current.dataEndpointsText,
     endpoints: current.endpointsText,
   };
   for (const [key, val] of Object.entries(blocks)) {
@@ -224,14 +184,11 @@ document.getElementById("copyPrompt").addEventListener("click", async () => {
   flash(ok ? "Prompt copiado" : "Nada que copiar");
 });
 
-chrome.storage.local.get(["zpathifyLast", "zpathifyOptions", "zpathifyTemplates"], (res) => {
+// Las plantillas por framework se eliminaron: limpiar lo que hubiera guardado.
+chrome.storage.local.remove("zpathifyTemplates");
+
+chrome.storage.local.get(["zpathifyLast", "zpathifyOptions"], (res) => {
   applyOptions(res.zpathifyOptions);
-  templates = res.zpathifyTemplates || {};
-  // Abrir el editor en la plantilla del framework detectado.
-  if (res.zpathifyLast && res.zpathifyLast.tech) {
-    tplKey.value = ZPathifyPrompt.templateKeyFor(res.zpathifyLast.tech);
-  }
-  showTemplate();
   render(res.zpathifyLast);
 });
 

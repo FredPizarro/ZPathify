@@ -7,11 +7,13 @@
 </head>
 <body>
   <header>
-    <h1>ZPathify</h1>
-    <p class="hint">Selecciona un elemento y genera un prompt detallado.</p>
+    <img class="logo" src="icons/icon48.png" alt="" width="36" height="36" />
+    <div class="brand">
+      <h1>ZPathify</h1>
+      <p class="hint">Selecciona un elemento y genera un prompt detallado.</p>
+    </div>
+    <button id="pick" class="primary" title="Seleccionar un elemento de la página">Seleccionar elemento</button>
   </header>
-
-  <button id="pick" class="primary">Seleccionar elemento</button>
 
   <section id="result" class="hidden">
     <div class="field">
@@ -40,38 +42,8 @@
       <label class="chk"><input type="checkbox" data-opt="endpoints" checked /> Endpoints de API</label>
     </fieldset>
 
-    <details id="templates" class="templates">
-      <summary>Plantillas por framework</summary>
-      <div class="tpl-body">
-        <label class="tpl-select">
-          Framework
-          <select id="tplKey" title="Framework al que se aplica la plantilla">
-            <option value="React">React (Next.js, Gatsby, Remix)</option>
-            <option value="Angular">Angular</option>
-            <option value="Vue">Vue (Nuxt)</option>
-            <option value="Svelte">Svelte (SvelteKit)</option>
-            <option value="default">Por defecto (otros)</option>
-          </select>
-        </label>
-        <textarea id="tplText" spellcheck="false" title="Plantilla del prompt para este framework. Vacía = prompt estándar."></textarea>
-        <div class="tpl-actions">
-          <button id="tplExample" type="button" title="Cargar una plantilla de ejemplo para este framework">Cargar ejemplo</button>
-          <button id="tplClear" type="button" title="Vaciar la plantilla (se usa el prompt estándar)">Vaciar</button>
-          <button id="tplSave" type="button" class="save" title="Guardar la plantilla">Guardar</button>
-        </div>
-        <p class="tpl-help">
-          Variables: <code>{tag}</code> <code>{url}</code> <code>{title}</code> <code>{css}</code>
-          <code>{cssShort}</code> <code>{xpath}</code> <code>{xpathRel}</code> <code>{id}</code>
-          <code>{classes}</code> <code>{attrs}</code> <code>{text}</code> <code>{html}</code>
-          <code>{endpoints}</code> <code>{framework}</code> <code>{component}</code>.
-          Un bloque <code>[[ ... ]]</code> desaparece si alguna de sus variables está vacía.
-          Las casillas de arriba siguen aplicando: una variable desmarcada queda vacía.
-        </p>
-      </div>
-    </details>
-
     <div class="field">
-      <label>Prompt generado <span id="tplUsed" class="tpl-used"></span></label>
+      <label>Prompt generado <span id="promptTech" class="prompt-tech"></span></label>
       <textarea id="prompt" spellcheck="false" title="Prompt generado"></textarea>
     </div>
 
@@ -103,6 +75,13 @@
         <code id="v-tech" title="Framework / lenguaje" class="multiline"></code>
         <button data-copy="techText" title="Copiar framework / lenguaje" aria-label="Copiar framework / lenguaje" class="icon-btn"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
       </div>
+      <div id="row-ids" class="endpoints hidden">
+        <span class="sub-label">IDs</span>
+        <div class="row">
+          <textarea id="v-ids" title="IDs del elemento, de sus ancestros y de sus descendientes" readonly spellcheck="false"></textarea>
+          <button data-copy="idsText" title="Copiar iDs" aria-label="Copiar iDs" class="icon-btn"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+        </div>
+      </div>
       <div id="row-html" class="endpoints hidden">
         <span class="sub-label">HTML del elemento</span>
         <div class="row">
@@ -124,8 +103,15 @@
           <button data-copy="jsText" title="Copiar jS del elemento (manejadores de eventos)" aria-label="Copiar jS del elemento (manejadores de eventos)" class="icon-btn"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
         </div>
       </div>
+      <div id="row-dataEndpoints" class="endpoints hidden">
+        <span class="sub-label">Endpoints de datos (GET, POST…)</span>
+        <div class="row">
+          <textarea id="v-dataEndpoints" title="Llamadas a API de la página; primero las que devuelven el dato del elemento" readonly spellcheck="false"></textarea>
+          <button data-copy="dataEndpointsText" title="Copiar endpoints de datos (GET, POST…)" aria-label="Copiar endpoints de datos (GET, POST…)" class="icon-btn"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+        </div>
+      </div>
       <div id="row-endpoints" class="endpoints hidden">
-        <span class="sub-label">Endpoints del backend que usa</span>
+        <span class="sub-label">Endpoints que llama al hacer clic</span>
         <div class="row">
           <textarea id="v-endpoints" title="Endpoints de API del backend que llama el elemento" readonly spellcheck="false"></textarea>
           <button data-copy="endpointsText" title="Copiar endpoints de API" aria-label="Copiar endpoints de API" class="icon-btn"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>

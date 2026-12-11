@@ -235,10 +235,193 @@
     const inline = el.getAttribute("style");
     if (inline) out.push(`/* atributo style del elemento */\nelement.style {\n  ${inline}\n}`);
     if (truncated) out.push("/* … hay más reglas: recortado */");
-    if (blocked.length) {
-      out.push(`/* No se pudieron leer (hojas de otro dominio):\n${blocked.map((h) => `   ${h}`).join("\n")}\n*/`);
-    }
+    const header = stylesheetSummary(blocked);
+    if (header) out.unshift(header);
     return out.join("\n\n");
+  }
+
+  function isExternal(url) {
+    try {
+      return new URL(url, location.href).origin !== location.origin;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Comentario con todas las hojas de estilo de la página (locales y CDN).
+  function stylesheetSummary(blocked) {
+    const lines = [];
+    const seen = new Set();
+    const add = (href, extra) => {
+      if (!href || seen.has(href)) return;
+      seen.add(href);
+      const kind = isExternal(href) ? "[CDN / externo]" : "[local]";
+      const note = blocked.includes(href) ? " (no legible: otro dominio sin CORS)" : extra || "";
+      lines.push(`   ${kind} ${href}${note}`);
+    };
+    document
+      .querySelectorAll('link[rel~="stylesheet"][href]')
+      .forEach((l) => add(l.href, l.disabled ? " (deshabilitada)" : ""));
+    for (const sheet of Array.from(document.styleSheets)) {
+      if (sheet.href) add(sheet.href);
+    }
+    blocked.forEach((h) => add(h));
+    const inlineCount = document.querySelectorAll("style").length;
+    if (inlineCount) lines.push(`   [en la página] ${inlineCount} bloque(s) <style>`);
+    if (!lines.length) return "";
+    return `/* Hojas de estilo de la página:\n${lines.join("\n")}\n*/`;
+  }
+
+  // Comentario con los scripts externos (CDN) y locales de la página.
+  function scriptSummary() {
+    const lines = [];
+    const seen = new Set();
+    document.querySelectorAll("script[src]").forEach((s) => {
+      if (seen.has(s.src) || lines.length >= 40) return;
+      seen.add(s.src);
+      lines.push(`   ${isExternal(s.src) ? "[CDN / externo]" : "[local]"} ${s.src}`);
+    });
+    return lines.length ? `/* Scripts de la página:\n${lines.join("\n")}\n*/` : "";
+  }
+
+  // ---------- IDs ----------
+  function collectIds(el) {
+    const lines = [];
+    if (el.id) lines.push(`Elemento: #${el.id}`);
+    const up = [];
+    for (let n = el.parentElement; n && up.length < 10; n = n.parentElement) {
+      if (n.id) up.push(`#${n.id}`);
+    }
+    if (up.length) lines.push(`Ancestros (del más cercano al más lejano): ${up.join(" < ")}`);
+    const down = Array.from(el.querySelectorAll("[id]"))
+      .slice(0, 40)
+      .map((n) => `#${n.id}`);
+    if (down.length) lines.push(`Dentro del elemento: ${down.join(", ")}`);
+    return lines.join("\n");
+  }
+
+  // ---------- Endpoints de datos ----------
+  // Lista las peticiones fetch/XHR de la página y vuelve a pedir las GET para
+  // ver cuál devuelve el texto que muestra el elemento.
+  const MAX_DATA_REQUESTS = 15;
+  const MAX_BODY = 2 * 1024 * 1024;
+
+  // Textos a buscar en las respuestas. Los largos se recortan a su inicio
+  // (cortando en un espacio) porque la respuesta puede partirlos o escaparlos.
+  function needleOf(text) {
+    const t = text.replace(/\s+/g, " ").trim();
+    if (t.length < 2) return "";
+    if (t.length <= 120) return t;
+    const cut = t.slice(0, 60);
+    const sp = cut.lastIndexOf(" ");
+    return sp > 20 ? cut.slice(0, sp) : cut;
+  }
+
+  function textNeedles(el) {
+    const needles = new Set();
+    const full = needleOf(el.innerText || el.textContent || "");
+    if (full) needles.add(full);
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode() && needles.size < 8) {
+      const n = needleOf(walker.currentNode.nodeValue);
+      if (n) needles.add(n);
+    }
+    return Array.from(needles);
+  }
+
+  function pageRequests(netLog) {
+    const map = new Map();
+    for (const e of performance.getEntriesByType("resource")) {
+      if (e.initiatorType !== "fetch" && e.initiatorType !== "xmlhttprequest") continue;
+      if (!map.has(e.name)) {
+        map.set(e.name, { method: "", url: e.name, status: e.responseStatus || null });
+      }
+    }
+    for (const e of netLog || []) {
+      const prev = map.get(e.url);
+      map.set(e.url, { method: e.method, url: e.url, status: e.status || (prev && prev.status) || null });
+    }
+    // Quitar la petición HEAD propia de ZPathify (cabeceras del servidor).
+    const own = `${location.origin}/`;
+    return Array.from(map.values()).filter(
+      (r) => r.method !== "HEAD" && !(r.url === own && !r.method)
+    );
+  }
+
+  async function probe(req, needles) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const res = await fetch(req.url, {
+        method: "GET",
+        credentials: "include",
+        cache: "force-cache",
+        signal: ctrl.signal,
+      });
+      req.status = req.status || res.status;
+      if (!req.method && res.ok) req.method = "GET";
+      const body = (await res.text()).slice(0, MAX_BODY);
+      for (const n of needles) {
+        const escaped = JSON.stringify(n).slice(1, -1);
+        if (body.includes(n) || body.includes(escaped)) {
+          req.match = n;
+          break;
+        }
+      }
+    } catch (e) {
+      /* CORS, red o tiempo agotado: se deja sin verificar */
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function findDataEndpoints(el, netLog) {
+    const reqs = pageRequests(netLog).filter((r) => /^https?:/.test(r.url));
+    if (!reqs.length) return [];
+    const needles = textNeedles(el);
+    if (needles.length) {
+      const gets = reqs.filter((r) => !r.method || r.method === "GET").slice(-MAX_DATA_REQUESTS);
+      await Promise.all(gets.map((r) => probe(r, needles)));
+    }
+    return reqs;
+  }
+
+  function formatDataEndpoints(list) {
+    if (!list || !list.length) return "";
+    const fmt = (r) => {
+      const status = r.status ? ` → ${r.status}` : "";
+      return `${r.method || "(método no registrado)"} ${r.url}${status}`;
+    };
+    const hits = list.filter((r) => r.match);
+    const rest = list.filter((r) => !r.match);
+    const parts = [];
+    if (hits.length) {
+      parts.push(
+        `// Endpoints que devuelven el dato del elemento:\n${hits
+          .map((r) => `${fmt(r)}   // contiene "${r.match}"`)
+          .join("\n")}`
+      );
+    }
+    if (rest.length) {
+      parts.push(`// Otras llamadas de la página:\n${rest.slice(-30).map(fmt).join("\n")}`);
+    }
+    return parts.join("\n\n");
+  }
+
+  async function saveDataEndpoints(el, data, netLog) {
+    let list;
+    try {
+      list = await findDataEndpoints(el, netLog);
+    } catch (e) {
+      return;
+    }
+    const text = formatDataEndpoints(list);
+    if (!text) return;
+    const { zpathifyLast } = await chrome.storage.local.get("zpathifyLast");
+    if (!zpathifyLast || zpathifyLast.pickedAt !== data.pickedAt) return;
+    zpathifyLast.dataEndpoints = list;
+    zpathifyLast.dataEndpointsText = text;
+    await chrome.storage.local.set({ zpathifyLast });
   }
 
   function formatHandlers(list) {
@@ -435,14 +618,20 @@
     data.tech = detectTech(el);
     data.handlers = (data.tech && data.tech.handlers) || [];
     if (data.tech) delete data.tech.handlers;
-    data.jsText = formatHandlers(data.handlers);
+    const netLog = (data.tech && data.tech.netLog) || [];
+    if (data.tech) delete data.tech.netLog;
+    data.jsText = [scriptSummary(), formatHandlers(data.handlers)].filter(Boolean).join("\n\n");
+    data.idsText = collectIds(el);
     try {
       data.cssRules = collectCss(el);
     } catch (e) {
       data.cssRules = "";
     }
     const copied = copyPrompt(data);
-    chrome.storage.local.set({ zpathifyLast: data }).then(() => saveWithHeaders(data));
+    chrome.storage.local
+      .set({ zpathifyLast: data })
+      .then(() => saveWithHeaders(data))
+      .then(() => saveDataEndpoints(el, data, netLog));
     watchEndpoints(el, data, copied);
   }
 
@@ -450,12 +639,10 @@
   // Las opciones se leen al iniciar el selector: el portapapeles exige hacerlo
   // dentro del propio clic, sin esperas asíncronas de por medio.
   let promptOptions = null;
-  let promptTemplates = null;
 
   function loadPromptOptions() {
-    chrome.storage.local.get(["zpathifyOptions", "zpathifyTemplates"], (res) => {
+    chrome.storage.local.get("zpathifyOptions", (res) => {
       promptOptions = res.zpathifyOptions || null;
-      promptTemplates = res.zpathifyTemplates || null;
     });
   }
 
@@ -487,7 +674,7 @@
 
   function copyPrompt(data) {
     if (!globalThis.ZPathifyPrompt) return false;
-    const text = globalThis.ZPathifyPrompt.build(data, promptOptions, promptTemplates);
+    const text = globalThis.ZPathifyPrompt.build(data, promptOptions);
     return text ? copyText(text) : false;
   }
 
