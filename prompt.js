@@ -75,9 +75,109 @@
     return text.length > max ? `${text.slice(0, max)}…` : text;
   }
 
-  function buildPrompt(current, opts) {
+  // ---------- Plantillas por framework ----------
+  // El usuario puede definir un prompt propio para cada framework.
+  // Variables: {tag} {url} {title} {css} {cssShort} {xpath} {xpathRel} {id}
+  // {classes} {attrs} {text} {html} {endpoints} {framework} {component}.
+  // Un bloque [[ ... ]] se elimina si alguna variable que contiene está vacía.
+
+  const TEMPLATE_KEYS = ["React", "Angular", "Vue", "Svelte", "default"];
+
+  // Framework detectado -> plantilla que le corresponde.
+  const FRAMEWORK_TO_TEMPLATE = {
+    React: "React",
+    "Next.js": "React",
+    Gatsby: "React",
+    Remix: "React",
+    Preact: "React",
+    Angular: "Angular",
+    AngularJS: "Angular",
+    Vue: "Vue",
+    Nuxt: "Vue",
+    Svelte: "Svelte",
+    SvelteKit: "Svelte",
+  };
+
+  const BASE =
+    'Modifica el elemento <{tag}> de {url}, identificado por el siguiente Full Path (CSS): {css} y XPath: {xpath}.[[ Actualmente muestra "{text}".]]';
+
+  // Ejemplos que se cargan con el botón "Cargar ejemplo".
+  const TEMPLATE_EXAMPLES = {
+    React:
+      BASE +
+      "[[ Pertenece al componente de React {component}: haz el cambio en su JSX y sus estilos, no en el DOM.]][[ Al hacer clic llama a: {endpoints}.]]",
+    Angular:
+      BASE +
+      "[[ Pertenece al componente de Angular {component}: haz el cambio en su plantilla (.html) y, si hace falta, en su clase (.ts) o estilos (.scss/.css).]][[ Al hacer clic llama a: {endpoints}.]]",
+    Vue:
+      BASE +
+      "[[ Pertenece al componente de Vue {component}: edita su archivo .vue (template, script y style).]][[ Al hacer clic llama a: {endpoints}.]]",
+    Svelte:
+      BASE +
+      "[[ Pertenece al componente de Svelte {component}: edita su archivo .svelte.]][[ Al hacer clic llama a: {endpoints}.]]",
+    default: BASE + "[[ Al hacer clic llama a: {endpoints}.]]",
+  };
+
+  // Plantilla que corresponde a los frameworks detectados.
+  function templateKeyFor(tech) {
+    const list = (tech && tech.frameworks) || [];
+    for (const fw of list) {
+      const key = FRAMEWORK_TO_TEMPLATE[fw.name];
+      if (key) return key;
+    }
+    return "default";
+  }
+
+  // Elige la plantilla a usar: la del framework, si no la "default", si no ninguna.
+  function pickTemplate(current, templates) {
+    if (!templates) return null;
+    const key = templateKeyFor(current.tech);
+    if (templates[key] && templates[key].trim()) return { key, text: templates[key] };
+    if (templates.default && templates.default.trim()) return { key: "default", text: templates.default };
+    return null;
+  }
+
+  function templateVars(current, on) {
+    const val = (opt, v) => (on(opt) && v ? String(v) : "");
+    const tech = current.tech || {};
+    return {
+      tag: val("tag", current.tag),
+      url: val("url", current.url),
+      title: val("title", current.title),
+      css: val("css", current.cssFull || current.css),
+      cssShort: val("css", current.css),
+      xpath: val("xpathAbs", current.xpathAbs),
+      xpathRel: val("xpathRel", current.xpathRel),
+      id: val("id", current.id),
+      classes: val("classes", current.classes),
+      attrs: val("attrs", formatAttrs(current.attrs)),
+      text: val("text", current.text && truncate(current.text, 300)),
+      html: val("html", current.html),
+      endpoints: on("endpoints") ? joinY(endpointLines(current.endpoints)) : "",
+      framework: joinY((tech.frameworks || []).map(techLabel)),
+      component: (tech.component || "").replace(/ \([^)]*\)$/, ""),
+    };
+  }
+
+  function renderTemplate(tpl, vars) {
+    const fill = (str) =>
+      str.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+    const withBlocks = tpl.replace(/\[\[([\s\S]*?)\]\]/g, (m, inner) => {
+      const keys = Array.from(inner.matchAll(/\{(\w+)\}/g), (x) => x[1]);
+      return keys.every((k) => !(k in vars) || vars[k]) ? inner : "";
+    });
+    return fill(withBlocks).trim();
+  }
+
+  function buildPrompt(current, opts, templates) {
     if (!current || !current.tag) return "";
     const options = { ...DEFAULT_OPTIONS, ...(opts || {}) };
+    const tpl = pickTemplate(current, templates);
+    if (tpl) return renderTemplate(tpl.text, templateVars(current, (k) => !!options[k]));
+    return buildDefaultPrompt(current, options);
+  }
+
+  function buildDefaultPrompt(current, options) {
     const on = (key) => !!options[key];
     const sentences = [];
 
@@ -118,6 +218,10 @@
   globalThis.ZPathifyPrompt = {
     DEFAULT_OPTIONS,
     build: buildPrompt,
+    TEMPLATE_KEYS,
+    TEMPLATE_EXAMPLES,
+    templateKeyFor,
+    pickTemplate,
     techLabel,
     techLines,
     endpointLines,

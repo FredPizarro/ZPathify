@@ -111,8 +111,140 @@
     return out;
   }
 
+  const MAX_HTML = 50000;
+  const MAX_CSS = 30000;
+
   function outerHtmlOf(el) {
-    return el ? el.outerHTML : "";
+    if (!el) return "";
+    const html = el.outerHTML;
+    return html.length > MAX_HTML ? `${html.slice(0, MAX_HTML)}\n<!-- … recortado -->` : html;
+  }
+
+  // ---------- CSS que aplica al elemento ----------
+  // Pseudo-clases de estado y pseudo-elementos: se quitan para probar si la
+  // regla aplicaría al elemento en ese estado (:hover, ::before, etc.).
+  const STATE_RE =
+    /::?(hover|focus|focus-within|focus-visible|active|visited|before|after|placeholder|selection|first-line|first-letter|marker)(?![\w-])/g;
+  const GLOBAL_SELECTORS = new Set(["*", "*::before", "*::after", "::before", "::after", ":root", "html", "body", ":host", "::backdrop"]);
+
+  function splitSelectors(text) {
+    const parts = [];
+    let depth = 0;
+    let cur = "";
+    for (const ch of text) {
+      if (ch === "(" || ch === "[") depth++;
+      else if (ch === ")" || ch === "]") depth--;
+      if (ch === "," && depth === 0) {
+        parts.push(cur.trim());
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur.trim()) parts.push(cur.trim());
+    return parts;
+  }
+
+  // Devuelve null si no aplica; "" si aplica directo; ":hover" etc. si aplica en un estado.
+  function ruleMatch(el, selectorText) {
+    const isRoot = el === document.documentElement || el === document.body;
+    let state = null;
+    for (const sel of splitSelectors(selectorText)) {
+      if (!isRoot && GLOBAL_SELECTORS.has(sel)) continue;
+      try {
+        if (el.matches(sel)) return "";
+      } catch (e) {
+        /* selector no soportado por matches() */
+      }
+      const states = sel.match(STATE_RE);
+      if (states) {
+        const base = sel.replace(STATE_RE, "").trim() || "*";
+        if (!isRoot && GLOBAL_SELECTORS.has(base)) continue;
+        try {
+          if (el.matches(base)) state = states.join("");
+        } catch (e) {
+          /* ignorar */
+        }
+      }
+    }
+    return state;
+  }
+
+  function sheetName(sheet) {
+    if (sheet.href) return sheet.href.split(/[?#]/)[0];
+    if (sheet.ownerNode) return "<style> en la página";
+    return "hoja construida (adoptedStyleSheets)";
+  }
+
+  function collectCss(el) {
+    const groups = new Map();
+    const blocked = [];
+    let total = 0;
+    let truncated = false;
+
+    const push = (src, text) => {
+      if (total > MAX_CSS) {
+        truncated = true;
+        return;
+      }
+      total += text.length;
+      if (!groups.has(src)) groups.set(src, []);
+      groups.get(src).push(text);
+    };
+
+    const walk = (rules, wrappers, src) => {
+      for (const r of Array.from(rules)) {
+        if (r.selectorText !== undefined && r.style) {
+          const state = ruleMatch(el, r.selectorText);
+          if (state === null) continue;
+          let text = r.cssText;
+          for (let i = wrappers.length - 1; i >= 0; i--) text = `${wrappers[i]} {\n  ${text}\n}`;
+          push(src, state ? `/* en estado ${state} */\n${text}` : text);
+        } else if (r.styleSheet) {
+          // @import: recorrer la hoja importada si es legible.
+          try {
+            if (!r.media || !r.media.mediaText || window.matchMedia(r.media.mediaText).matches) {
+              walk(r.styleSheet.cssRules, wrappers, sheetName(r.styleSheet));
+            }
+          } catch (e) {
+            if (r.styleSheet.href) blocked.push(r.styleSheet.href);
+          }
+        } else if (r.cssRules) {
+          if (r.media && !window.matchMedia(r.media.mediaText).matches) continue;
+          if (r.conditionText && r.constructor.name === "CSSSupportsRule" && !CSS.supports(r.conditionText)) continue;
+          const head = r.cssText.slice(0, r.cssText.indexOf("{")).trim();
+          walk(r.cssRules, [...wrappers, head], src);
+        }
+      }
+    };
+
+    const sheets = [...Array.from(document.styleSheets), ...(document.adoptedStyleSheets || [])];
+    for (const sheet of sheets) {
+      let rules;
+      try {
+        rules = sheet.cssRules;
+      } catch (e) {
+        if (sheet.href) blocked.push(sheet.href);
+        continue;
+      }
+      if (rules) walk(rules, [], sheetName(sheet));
+    }
+
+    const out = [];
+    for (const [src, list] of groups) out.push(`/* ${src} */\n${list.join("\n\n")}`);
+    const inline = el.getAttribute("style");
+    if (inline) out.push(`/* atributo style del elemento */\nelement.style {\n  ${inline}\n}`);
+    if (truncated) out.push("/* … hay más reglas: recortado */");
+    if (blocked.length) {
+      out.push(`/* No se pudieron leer (hojas de otro dominio):\n${blocked.map((h) => `   ${h}`).join("\n")}\n*/`);
+    }
+    return out.join("\n\n");
+  }
+
+  function formatHandlers(list) {
+    return (list || [])
+      .map((h) => `// ${h.who} · ${h.type} (${h.source})\n${h.code}`)
+      .join("\n\n");
   }
 
   // Pide a detect.js (mundo MAIN) que analice la página y el elemento.
@@ -301,6 +433,14 @@
     if (!el) return;
     const data = grab(el);
     data.tech = detectTech(el);
+    data.handlers = (data.tech && data.tech.handlers) || [];
+    if (data.tech) delete data.tech.handlers;
+    data.jsText = formatHandlers(data.handlers);
+    try {
+      data.cssRules = collectCss(el);
+    } catch (e) {
+      data.cssRules = "";
+    }
     const copied = copyPrompt(data);
     chrome.storage.local.set({ zpathifyLast: data }).then(() => saveWithHeaders(data));
     watchEndpoints(el, data, copied);
@@ -310,10 +450,12 @@
   // Las opciones se leen al iniciar el selector: el portapapeles exige hacerlo
   // dentro del propio clic, sin esperas asíncronas de por medio.
   let promptOptions = null;
+  let promptTemplates = null;
 
   function loadPromptOptions() {
-    chrome.storage.local.get("zpathifyOptions", (res) => {
+    chrome.storage.local.get(["zpathifyOptions", "zpathifyTemplates"], (res) => {
       promptOptions = res.zpathifyOptions || null;
+      promptTemplates = res.zpathifyTemplates || null;
     });
   }
 
@@ -345,7 +487,7 @@
 
   function copyPrompt(data) {
     if (!globalThis.ZPathifyPrompt) return false;
-    const text = globalThis.ZPathifyPrompt.build(data, promptOptions);
+    const text = globalThis.ZPathifyPrompt.build(data, promptOptions, promptTemplates);
     return text ? copyText(text) : false;
   }
 

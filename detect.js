@@ -348,10 +348,78 @@
     return { backend, generator };
   }
 
+  // ---------- Manejadores de eventos (JS) ----------
+  // Los listeners de addEventListener no se pueden leer desde la página; sí los
+  // que guardan los frameworks en el nodo y los atributos on*.
+  const MAX_FN = 4000;
+  const MAX_HANDLERS = 15;
+
+  function fnSource(f) {
+    try {
+      const s = Function.prototype.toString.call(f);
+      return s.length > MAX_FN ? `${s.slice(0, MAX_FN)}\n/* … recortado */` : s;
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function collectHandlers(el) {
+    const out = [];
+    const add = (who, type, source, code) => {
+      if (out.length < MAX_HANDLERS && code) out.push({ who, type, source, code });
+    };
+    ancestors(el)
+      .slice(0, 6)
+      .forEach((n, depth) => {
+        const who = depth === 0 ? "elemento" : `ancestro <${n.localName}> (nivel ${depth})`;
+        for (const a of Array.from(n.attributes)) {
+          if (/^on[a-z]+$/.test(a.name)) add(who, a.name, "atributo HTML", a.value);
+        }
+        const pk = keyWithPrefix(n, ["__reactProps$", "__reactEventHandlers$"]);
+        if (pk && n[pk]) {
+          for (const [k, v] of Object.entries(n[pk])) {
+            if (/^on[A-Z]/.test(k) && typeof v === "function") add(who, k, "React", fnSource(v));
+          }
+        }
+        if (n._vei) {
+          for (const [k, inv] of Object.entries(n._vei)) {
+            const v = inv && inv.value;
+            (Array.isArray(v) ? v : [v])
+              .filter((f) => typeof f === "function")
+              .forEach((f) => add(who, k, "Vue", fnSource(f)));
+          }
+        }
+        const ng = window.ng;
+        if (ng && typeof ng.getListeners === "function") {
+          try {
+            ng.getListeners(n).forEach((l) => add(who, l.name, "Angular", fnSource(l.callback)));
+          } catch (e) {
+            /* ignorar */
+          }
+        }
+        const $ = window.jQuery;
+        if ($ && typeof $._data === "function") {
+          const ev = $._data(n, "events");
+          if (ev) {
+            for (const [t, list] of Object.entries(ev)) {
+              list.forEach((h) => add(who, t, "jQuery", fnSource(h.handler)));
+            }
+          }
+        }
+      });
+    return out;
+  }
+
   function detect(el) {
     const front = detectFrontend(el);
     const back = detectBackend();
-    return { ...front, ...back };
+    let handlers = [];
+    try {
+      if (el) handlers = collectHandlers(el);
+    } catch (e) {
+      /* ignorar */
+    }
+    return { ...front, ...back, handlers };
   }
 
   // ---------- Captura de endpoints de API ----------
