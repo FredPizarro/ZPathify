@@ -1,66 +1,54 @@
 let current = {};
-
-const OPT_LABELS = {
-  tag: "etiqueta",
-  xpathAbs: "XPath absoluto",
-  xpathRel: "XPath relativo",
-  css: "selector CSS",
-  id: "ID",
-  classes: "clases",
-  attrs: "atributos",
-  text: "texto",
-  html: "HTML externo",
-  url: "URL",
-  title: "título de la página",
-};
-
-function optEnabled(key) {
-  const input = document.querySelector(`input[data-opt="${key}"]`);
-  return input ? input.checked : false;
-}
-
-function formatAttrs(attrs) {
-  if (!attrs) return "";
-  return Object.entries(attrs)
-    .map(([k, v]) => `${k}="${v}"`)
-    .join(" ");
-}
+const { techLabel, techLines, endpointLines } = ZPathifyPrompt;
 
 function buildPrompt() {
-  if (!current || !current.tag) return "";
-  const parts = [];
-
-  const tag = `el elemento <${current.tag}>`;
-  const selected = Object.keys(OPT_LABELS).filter(optEnabled);
-
-  const intro = selected.length
-    ? `Modifica ${tag} de esta página. Datos de referencia:`
-    : `Modifica ${tag} de esta página.`;
-
-  const lines = [];
-  if (optEnabled("tag")) lines.push(`Etiqueta: ${current.tag}`);
-  if (optEnabled("xpathAbs") && current.xpathAbs) lines.push(`XPath absoluto: ${current.xpathAbs}`);
-  if (optEnabled("xpathRel") && current.xpathRel) lines.push(`XPath relativo: ${current.xpathRel}`);
-  if (optEnabled("css") && current.css) lines.push(`Selector CSS: ${current.css}`);
-  if (optEnabled("id")) lines.push(`ID: ${current.id || "(sin ID)"}`);
-  if (optEnabled("classes")) lines.push(`Clases: ${current.classes || "(sin clases)"}`);
-  if (optEnabled("attrs")) lines.push(`Atributos: ${formatAttrs(current.attrs) || "(ninguno)"}`);
-  if (optEnabled("text") && current.text) lines.push(`Texto: "${current.text}"`);
-  if (optEnabled("html") && current.html) lines.push(`HTML externo:\n${current.html}`);
-  if (optEnabled("url") && current.url) lines.push(`URL: ${current.url}`);
-  if (optEnabled("title") && current.title) lines.push(`Título: ${current.title}`);
-
-  parts.push(intro);
-  if (lines.length) parts.push(lines.join("\n"));
-  parts.push(
-    "Usa estos datos para localizar el elemento y modificar su contenido, estilo o clases según lo que pida a continuación."
-  );
-
-  return parts.join("\n\n");
+  return ZPathifyPrompt.build(current, readOptions());
 }
+
+
+// Logos disponibles en icons/ (nombres exactos de archivo).
+const TECH_LOGOS = {
+  React: "icons/React.webp",
+  Angular: "icons/angular.webp",
+  AngularJS: "icons/angular.webp",
+  Vue: "icons/vue.webp",
+  Astro: "icons/astro.webp",
+};
+
+function renderBadges(tech) {
+  const box = document.getElementById("techBadges");
+  box.replaceChildren();
+  const items = tech ? [...(tech.frameworks || []), ...(tech.libraries || [])] : [];
+  if (!items.length) {
+    const empty = document.createElement("span");
+    empty.className = "badge-empty";
+    empty.textContent = "Ningún framework conocido";
+    box.appendChild(empty);
+    return;
+  }
+  for (const item of items) {
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.title = techLabel(item);
+    const logo = TECH_LOGOS[item.name];
+    if (logo) {
+      const img = document.createElement("img");
+      img.src = logo;
+      img.alt = item.name;
+      badge.appendChild(img);
+    }
+    const text = document.createElement("span");
+    text.textContent = techLabel(item);
+    badge.appendChild(text);
+    box.appendChild(badge);
+  }
+}
+
 
 function render(data) {
   current = data || {};
+  if (current.tech) current.techText = techLines(current.tech).join("\n");
+  current.endpointsText = endpointLines(current.endpoints).join("\n");
   const result = document.getElementById("result");
   if (!data || !data.tag) {
     result.classList.add("hidden");
@@ -68,6 +56,7 @@ function render(data) {
   }
   result.classList.remove("hidden");
   document.getElementById("tag").textContent = data.tag;
+  renderBadges(data.tech);
 
   const map = {
     "v-xpathAbs": data.xpathAbs,
@@ -75,10 +64,17 @@ function render(data) {
     "v-classes": data.classes,
     "v-text": data.text,
     "v-url": data.url,
+    "v-tech": data.techText,
   };
   for (const [id, val] of Object.entries(map)) {
     document.getElementById(id).textContent = val || "-";
   }
+
+  // Endpoints: solo se muestran si el elemento llamó a alguno.
+  const epRow = document.getElementById("row-endpoints");
+  const epBox = document.getElementById("v-endpoints");
+  epBox.value = current.endpointsText || "";
+  epRow.classList.toggle("hidden", !current.endpointsText);
 
   document.getElementById("prompt").value = buildPrompt();
 }
@@ -111,7 +107,12 @@ async function startPicker() {
   if (!tab || !tab.id) return;
   await chrome.scripting.executeScript({
     target: { tabId: tab.id },
-    files: ["content.js"],
+    files: ["detect.js"],
+    world: "MAIN",
+  });
+  await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    files: ["prompt.js", "content.js"],
   });
   await chrome.scripting.executeScript({
     target: { tabId: tab.id },
@@ -149,7 +150,8 @@ document.querySelectorAll("button[data-copy]").forEach((btn) => {
   btn.addEventListener("click", async () => {
     const key = btn.getAttribute("data-copy");
     const ok = await copyValue(current[key]);
-    flash(ok ? `Copiado: ${key}` : "Vacío");
+    const name = (btn.title || key).replace(/^Copiar /, "");
+    flash(ok ? `Copiado: ${name}` : "Vacío");
   });
 });
 

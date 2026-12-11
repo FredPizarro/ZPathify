@@ -22,3 +22,5 @@ desktop.ini
 
 # Claude Code (config local)
 .claude/settings.local.json
+
+.env

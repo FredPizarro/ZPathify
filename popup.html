@@ -19,12 +19,17 @@
       <code id="tag" class="single">-</code>
     </div>
 
+    <div class="field">
+      <label>Tecnologías detectadas</label>
+      <div id="techBadges" class="badges"></div>
+    </div>
+
     <fieldset class="options">
       <legend>Incluir en el prompt</legend>
       <label class="chk"><input type="checkbox" data-opt="tag" checked /> Etiqueta (tag)</label>
       <label class="chk"><input type="checkbox" data-opt="xpathAbs" checked /> XPath absoluto</label>
       <label class="chk"><input type="checkbox" data-opt="xpathRel" /> XPath relativo</label>
-      <label class="chk"><input type="checkbox" data-opt="css" checked /> Selector CSS</label>
+      <label class="chk"><input type="checkbox" data-opt="css" checked /> Full Path (CSS)</label>
       <label class="chk"><input type="checkbox" data-opt="id" checked /> ID</label>
       <label class="chk"><input type="checkbox" data-opt="classes" checked /> Clases</label>
       <label class="chk"><input type="checkbox" data-opt="attrs" /> Atributos (data-*, etc.)</label>
@@ -32,11 +37,12 @@
       <label class="chk"><input type="checkbox" data-opt="html" /> HTML externo</label>
       <label class="chk"><input type="checkbox" data-opt="url" checked /> URL</label>
       <label class="chk"><input type="checkbox" data-opt="title" /> Título de página</label>
+      <label class="chk"><input type="checkbox" data-opt="endpoints" checked /> Endpoints de API</label>
     </fieldset>
 
     <div class="field">
       <label>Prompt generado</label>
-      <textarea id="prompt" spellcheck="false"></textarea>
+      <textarea id="prompt" spellcheck="false" title="Prompt generado"></textarea>
     </div>
 
     <button id="copyPrompt" class="primary">Copiar prompt</button>
@@ -44,30 +50,42 @@
     <div class="field details">
       <label>Datos individuales</label>
       <div class="row">
-        <code id="v-xpathAbs"></code>
-        <button data-copy="xpathAbs">Copiar</button>
+        <code id="v-xpathAbs" title="XPath absoluto"></code>
+        <button data-copy="xpathAbs" title="Copiar XPath absoluto">Copiar</button>
       </div>
       <div class="row">
-        <code id="v-css"></code>
-        <button data-copy="css">Copiar</button>
+        <code id="v-css" title="Selector CSS"></code>
+        <button data-copy="css" title="Copiar selector CSS">Copiar</button>
       </div>
       <div class="row">
-        <code id="v-classes"></code>
-        <button data-copy="classes">Copiar</button>
+        <code id="v-classes" title="Clases"></code>
+        <button data-copy="classes" title="Copiar clases">Copiar</button>
       </div>
       <div class="row">
-        <code id="v-text"></code>
-        <button data-copy="text">Copiar</button>
+        <code id="v-text" title="Texto"></code>
+        <button data-copy="text" title="Copiar texto">Copiar</button>
       </div>
       <div class="row">
-        <code id="v-url"></code>
-        <button data-copy="url">Copiar</button>
+        <code id="v-url" title="URL de la página"></code>
+        <button data-copy="url" title="Copiar URL de la página">Copiar</button>
+      </div>
+      <div class="row">
+        <code id="v-tech" title="Framework / lenguaje" class="multiline"></code>
+        <button data-copy="techText" title="Copiar framework / lenguaje">Copiar</button>
+      </div>
+      <div id="row-endpoints" class="endpoints hidden">
+        <span class="sub-label">Endpoints del backend que usa</span>
+        <div class="row">
+          <textarea id="v-endpoints" title="Endpoints de API del backend que llama el elemento" readonly spellcheck="false"></textarea>
+          <button data-copy="endpointsText" title="Copiar endpoints de API">Copiar</button>
+        </div>
       </div>
     </div>
 
     <p id="status" class="status"></p>
   </section>
 
+  <script src="prompt.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
