@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>ZPathify</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <h1>ZPathify</h1>
+    <p class="hint">Selecciona un elemento y genera un prompt detallado.</p>
+  </header>
+
+  <button id="pick" class="primary">Seleccionar elemento</button>
+
+  <section id="result" class="hidden">
+    <div class="field">
+      <label>Elemento detectado</label>
+      <code id="tag" class="single">-</code>
+    </div>
+
+    <fieldset class="options">
+      <legend>Incluir en el prompt</legend>
+      <label class="chk"><input type="checkbox" data-opt="tag" checked /> Etiqueta (tag)</label>
+      <label class="chk"><input type="checkbox" data-opt="xpathAbs" checked /> XPath absoluto</label>
+      <label class="chk"><input type="checkbox" data-opt="xpathRel" /> XPath relativo</label>
+      <label class="chk"><input type="checkbox" data-opt="css" checked /> Selector CSS</label>
+      <label class="chk"><input type="checkbox" data-opt="id" checked /> ID</label>
+      <label class="chk"><input type="checkbox" data-opt="classes" checked /> Clases</label>
+      <label class="chk"><input type="checkbox" data-opt="attrs" /> Atributos (data-*, etc.)</label>
+      <label class="chk"><input type="checkbox" data-opt="text" checked /> Texto</label>
+      <label class="chk"><input type="checkbox" data-opt="html" /> HTML externo</label>
+      <label class="chk"><input type="checkbox" data-opt="url" checked /> URL</label>
+      <label class="chk"><input type="checkbox" data-opt="title" /> Título de página</label>
+    </fieldset>
+
+    <div class="field">
+      <label>Prompt generado</label>
+      <textarea id="prompt" spellcheck="false"></textarea>
+    </div>
+
+    <button id="copyPrompt" class="primary">Copiar prompt</button>
+
+    <div class="field details">
+      <label>Datos individuales</label>
+      <div class="row">
+        <code id="v-xpathAbs"></code>
+        <button data-copy="xpathAbs">Copiar</button>
+      </div>
+      <div class="row">
+        <code id="v-css"></code>
+        <button data-copy="css">Copiar</button>
+      </div>
+      <div class="row">
+        <code id="v-classes"></code>
+        <button data-copy="classes">Copiar</button>
+      </div>
+      <div class="row">
+        <code id="v-text"></code>
+        <button data-copy="text">Copiar</button>
+      </div>
+      <div class="row">
+        <code id="v-url"></code>
+        <button data-copy="url">Copiar</button>
+      </div>
+    </div>
+
+    <p id="status" class="status"></p>
+  </section>
+
+  <script src="popup.js"></script>
+</body>
+</html>

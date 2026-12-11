@@ -1,0 +1,24 @@
+# Empaquetado de la extensión
+*.crx
+*.pem
+*.zip
+dist/
+build/
+
+# Dependencias y logs
+node_modules/
+npm-debug.log*
+*.log
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores
+.vscode/
+.idea/
+*.swp
+
+# Claude Code (config local)
+.claude/settings.local.json
